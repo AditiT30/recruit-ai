@@ -1,5 +1,5 @@
 import { relations } from "drizzle-orm";
-import { jobs, candidates, screeningCalls, interviewSchedules } from "./schema";
+import { jobs, candidates, screeningCalls, interviewSchedules, recruiterSettings, users } from "./schema";
 
 export const jobsRelations = relations(jobs, ({ many }) => ({
   candidates: many(candidates),
@@ -25,5 +25,12 @@ export const interviewSchedulesRelations = relations(interviewSchedules, ({ one 
   candidate: one(candidates, {
     fields: [interviewSchedules.candidateId],
     references: [candidates.id],
+  }),
+}));
+
+export const recruiterSettingsRelations = relations(recruiterSettings, ({ one }) => ({
+  user: one(users, {
+    fields: [recruiterSettings.recruiterId],
+    references: [users.clerkId],
   }),
 }));

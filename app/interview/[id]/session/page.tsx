@@ -18,11 +18,15 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
-// Placeholder — replace with DB fetch by `id` once wired up
-const INTERVIEW_DATA = {
-  role: "Senior Frontend Engineer",
-  company: "Acme Corp",
-  topics: ["React & TypeScript", "Problem Solving", "System Design Basics", "Culture Fit"],
+type InterviewConfig = {
+  role: string;
+  company: string;
+  agentName: string;
+  tone: string;
+  topics: string[];
+  questionCount: number;
+  customPrompt: string;
+  interviewType: string;
 };
 
 type Phase = "loading" | "ai-speaking" | "listening" | "processing" | "complete";
@@ -59,12 +63,24 @@ export default function InterviewSessionPage() {
   const [isCameraOff, setIsCameraOff] = useState(false);
   const [candidateName, setCandidateName] = useState("Candidate");
   const [loadingStatus, setLoadingStatus] = useState("Initializing...");
+  const [config, setConfig] = useState<InterviewConfig>({
+    role: "",
+    company: "",
+    agentName: "Alex",
+    tone: "professional",
+    topics: [],
+    questionCount: 7,
+    customPrompt: "",
+    interviewType: "screening",
+  });
 
-  /* ── Read candidate name from URL ── */
+  /* ── Read candidate name + interview type from URL ── */
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const name = params.get("name");
+    const type = params.get("type") ?? "screening";
     if (name) setCandidateName(decodeURIComponent(name));
+    setConfig((prev) => ({ ...prev, interviewType: type }));
   }, []);
 
   /* ── Auto-scroll chat ── */
@@ -72,7 +88,7 @@ export default function InterviewSessionPage() {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, interimText]);
 
-  /* ── Init: camera + mic + generate questions ── */
+  /* ── Init: camera + mic + fetch config + generate questions ── */
   useEffect(() => {
     let mounted = true;
 
@@ -91,12 +107,70 @@ export default function InterviewSessionPage() {
       // AudioContext at Murf's 24 kHz sample rate
       audioCtxRef.current = new AudioContext({ sampleRate: 24000 });
 
+      // Fetch interview config (job info + recruiter settings)
+      setLoadingStatus("Loading interview configuration...");
+      const urlParams = new URLSearchParams(window.location.search);
+      const interviewType = urlParams.get("type") ?? "screening";
+
+      let resolvedConfig: InterviewConfig = {
+        role: "",
+        company: "the company",
+        agentName: "Alex",
+        tone: "professional",
+        topics: ["Problem Solving", "Communication", "Role Fit", "Culture Fit"],
+        questionCount: 7,
+        customPrompt: "",
+        interviewType,
+      };
+
+      try {
+        const configRes = await fetch(`/api/interview/config?jobId=${id}`);
+        if (configRes.ok) {
+          const configData = await configRes.json();
+          const s = configData.settings;
+          const countMap: Record<string, number> = {
+            screening: s.screeningQuestionCount,
+            tech: s.techQuestionCount,
+            hr_final: s.hrQuestionCount,
+          };
+          const promptMap: Record<string, string> = {
+            screening: s.screeningPrompt,
+            tech: s.techPrompt,
+            hr_final: s.hrPrompt,
+          };
+          resolvedConfig = {
+            role: configData.job.title,
+            company: s.companyName || "the company",
+            agentName: s.aiAgentName,
+            tone: s.aiTone,
+            topics: configData.topics,
+            questionCount: countMap[interviewType] ?? 7,
+            customPrompt: promptMap[interviewType] ?? "",
+            interviewType,
+          };
+          if (mounted) setConfig(resolvedConfig);
+        }
+      } catch (err) {
+        console.warn("Could not fetch interview config, using defaults:", err);
+      }
+
+      if (!mounted) return;
+
+      // Generate questions using resolved config
       setLoadingStatus("Preparing your interview questions...");
       try {
         const res = await fetch("/api/interview/questions", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(INTERVIEW_DATA),
+          body: JSON.stringify({
+            role: resolvedConfig.role || "the role",
+            company: resolvedConfig.company,
+            topics: resolvedConfig.topics,
+            questionCount: resolvedConfig.questionCount,
+            customPrompt: resolvedConfig.customPrompt,
+            agentName: resolvedConfig.agentName,
+            tone: resolvedConfig.tone,
+          }),
         });
         if (!mounted) return;
         const data = await res.json();
@@ -112,7 +186,8 @@ export default function InterviewSessionPage() {
     return () => {
       mounted = false;
     };
-  }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
 
   /* ── Speak via Murf Falcon TTS ── */
   const speakText = useCallback(async (text: string): Promise<void> => {
@@ -248,14 +323,29 @@ export default function InterviewSessionPage() {
         await sleep(900);
       }
 
-      // Closing message
+      // Closing message using agent name from settings
       setPhase("ai-speaking");
-      const closing = `Thank you so much, ${candidateName}. That wraps up our screening interview. The hiring team will review your responses and reach out shortly. Have a great day!`;
+      const closing = `Thank you so much, ${candidateName}. That wraps up the interview. The hiring team at ${config.company} will review your responses and reach out shortly. Have a great day!`;
       setMessages((prev) => [
         ...prev,
         { id: "ai-close", role: "ai", text: closing, ts: Date.now() },
       ]);
       await speakText(closing);
+
+      // Notify recruiter if enabled
+      try {
+        await fetch("/api/interview/notify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            jobId: id,
+            candidateName,
+            interviewType: config.interviewType,
+          }),
+        });
+      } catch {
+        // Non-critical — don't block completion
+      }
 
       setPhase("complete");
     }

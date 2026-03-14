@@ -40,7 +40,7 @@ const NAV_ITEMS = [
   { label: "Home", href: "/dashboard", icon: LayoutDashboard },
   { label: "Jobs", href: "/dashboard/jobs", icon: Briefcase },
   { label: "Candidates", href: "/dashboard/candidates", icon: Users },
-  { label: "Schedules", href: "/dashboard/schedules", icon: CalendarCheck2 },
+  { label: "Interviews", href: "/dashboard/interviews", icon: CalendarCheck2 },
   { label: "Settings", href: "/dashboard/settings", icon: Settings },
 ];
 

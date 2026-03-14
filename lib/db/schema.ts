@@ -48,6 +48,7 @@ export const candidates = pgTable("candidates", {
   })
     .default("queued")
     .notNull(),
+  invitedAt: timestamp("invited_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
@@ -70,6 +71,37 @@ export const screeningCalls = pgTable("screening_calls", {
     .default("in_progress")
     .notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const recruiterSettings = pgTable("recruiter_settings", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  recruiterId: text("recruiter_id").notNull().unique(),
+
+  // Agent Profile
+  companyName: text("company_name").default("").notNull(),
+  aiAgentName: text("ai_agent_name").default("Alex").notNull(),
+  aiTone: text("ai_tone", { enum: ["formal", "professional", "friendly"] }).default("professional").notNull(),
+
+  // Interview Question Counts
+  screeningQuestionCount: integer("screening_question_count").default(5).notNull(),
+  techQuestionCount: integer("tech_question_count").default(7).notNull(),
+  hrQuestionCount: integer("hr_question_count").default(6).notNull(),
+
+  // Custom Prompts
+  screeningPrompt: text("screening_prompt").default("").notNull(),
+  techPrompt: text("tech_prompt").default("").notNull(),
+  hrPrompt: text("hr_prompt").default("").notNull(),
+
+  // Candidate Experience
+  interviewLinkExpiryHours: integer("interview_link_expiry_hours").default(72).notNull(),
+  allowRetake: text("allow_retake", { enum: ["yes", "no"] }).default("no").notNull(),
+
+  // Notifications
+  notifyOnCompletion: text("notify_on_completion", { enum: ["yes", "no"] }).default("yes").notNull(),
+  notifyOnNewCandidate: text("notify_on_new_candidate", { enum: ["yes", "no"] }).default("no").notNull(),
+
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
 export const interviewSchedules = pgTable("interview_schedules", {
